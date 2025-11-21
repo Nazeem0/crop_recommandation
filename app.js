@@ -5,36 +5,36 @@ const API_BASE = "http://127.0.0.1:5000";
 const qs = s => document.querySelector(s);
 const qsa = s => document.querySelectorAll(s);
 
-/* State → District Mapping */
-let stateDistrictMap = {};
+let stateDistrictMap = {}; // state → district list mapping
 
 /* ---------------- TAB SWITCHING ---------------- */
 qsa(".tab").forEach(btn => {
   btn.addEventListener("click", () => {
     qsa(".tab").forEach(t => t.classList.remove("active"));
     qsa(".tab-body").forEach(b => b.classList.remove("show"));
+
     btn.classList.add("active");
     qs(`#${btn.dataset.target}`).classList.add("show");
   });
 });
 
-/* ---------------- LOAD META (FERTILIZER CROPS) ---------------- */
+/* ---------------- LOAD META FOR FERTILIZER DROPDOWN ---------------- */
 async function loadMeta() {
   try {
     const res = await fetch(`${API_BASE}/meta`);
-    if (!res.ok) throw new Error();
-
     const meta = await res.json();
-    const cropSelect = qs("#f_crop");
 
-    cropSelect.innerHTML = "";
-    meta.fert_crop_classes.forEach(c => {
-      cropSelect.innerHTML += `<option>${c}</option>`;
-    });
+    const cropSelect = qs("#f_crop");
+    cropSelect.innerHTML = meta.fert_crop_classes
+      .map(c => `<option>${c}</option>`)
+      .join("");
 
   } catch {
-    const fallback = ["Maize","Sugarcane","Cotton","Tobacco","Paddy","Barley","Wheat","Millets","Oil seeds","Pulses","Ground Nuts"];
-    qs("#f_crop").innerHTML = fallback.map(c => `<option>${c}</option>`).join("");
+    qs("#f_crop").innerHTML = `
+      <option>Maize</option>
+      <option>Sugarcane</option>
+      <option>Cotton</option>
+      <option>Paddy</option>`;
   }
 }
 
@@ -42,40 +42,41 @@ async function loadMeta() {
 async function loadStateDistricts() {
   try {
     const res = await fetch(`${API_BASE}/states`);
-    if (!res.ok) throw new Error("State loading failed");
-
     const data = await res.json();
-    stateDistrictMap = data.mapping;
 
     const stateSel = qs("#state");
-    const distSel = qs("#district");
+    const districtSel = qs("#district");
 
+    stateDistrictMap = data.mapping;
+
+    // Fill states
     stateSel.innerHTML = `<option value="">Select State</option>`;
     data.states.forEach(s => {
       stateSel.innerHTML += `<option value="${s}">${s}</option>`;
     });
 
-    stateSel.addEventListener("change", () => {
-      const selected = stateSel.value;
-      distSel.innerHTML = `<option value="">Select District</option>`;
+    // On state change → load districts
+    stateSel.onchange = () => {
+      const state = stateSel.value;
+      districtSel.innerHTML = `<option value="">Select District</option>`;
 
-      if (selected && stateDistrictMap[selected]) {
-        stateDistrictMap[selected].forEach(d => {
-          distSel.innerHTML += `<option value="${d}">${d}</option>`;
+      if (state && stateDistrictMap[state]) {
+        stateDistrictMap[state].forEach(d => {
+          districtSel.innerHTML += `<option value="${d}">${d}</option>`;
         });
       }
-    });
+    };
 
   } catch (err) {
-    console.error("Failed to load states/districts:", err);
+    console.error("Could not load states:", err);
   }
 }
 
 /* ---------------- CROP PREDICTION ---------------- */
-qs("#predictCropBtn").addEventListener("click", async () => {
+qs("#predictCropBtn").onclick = async () => {
   const payload = {
-    state: qs("#state").value || "",
-    district: qs("#district").value || "",
+    state: qs("#state").value,
+    district: qs("#district").value,
     N: Number(qs("#N").value),
     P: Number(qs("#P").value),
     K: Number(qs("#K").value),
@@ -88,7 +89,7 @@ qs("#predictCropBtn").addEventListener("click", async () => {
   try {
     const res = await fetch(`${API_BASE}/predict_crop`, {
       method: "POST",
-      headers: {"Content-Type":"application/json"},
+      headers: {"Content-Type": "application/json"},
       body: JSON.stringify(payload)
     });
 
@@ -98,19 +99,18 @@ qs("#predictCropBtn").addEventListener("click", async () => {
       qs("#cropResult").innerHTML = `
         <div class="result-card">
           🌾 Recommended Crop: <strong>${data.crop}</strong>
-        </div>
-      `;
+        </div>`;
     } else {
-      qs("#cropResult").textContent = "Error predicting crop.";
+      qs("#cropResult").textContent = "Error: " + (data.error || "Prediction failed");
     }
 
   } catch {
     qs("#cropResult").textContent = "Server unreachable.";
   }
-});
+};
 
 /* ---------------- FERTILIZER PREDICTION ---------------- */
-qs("#predictFertBtn").addEventListener("click", async () => {
+qs("#predictFertBtn").onclick = async () => {
   const payload = {
     crop: qs("#f_crop").value,
     soil_type: qs("#f_soil").value,
@@ -125,7 +125,7 @@ qs("#predictFertBtn").addEventListener("click", async () => {
   try {
     const res = await fetch(`${API_BASE}/predict_fertilizer`, {
       method: "POST",
-      headers: {"Content-Type":"application/json"},
+      headers: {"Content-Type": "application/json"},
       body: JSON.stringify(payload)
     });
 
@@ -135,19 +135,18 @@ qs("#predictFertBtn").addEventListener("click", async () => {
       qs("#fertResult").innerHTML = `
         <div class="result-card">
           🧪 Recommended Fertilizer: <strong>${data.fertilizer}</strong>
-        </div>
-      `;
+        </div>`;
     } else {
-      qs("#fertResult").textContent = "Error predicting fertilizer.";
+      qs("#fertResult").textContent = "Error: " + (data.error || "Prediction failed");
     }
 
   } catch {
     qs("#fertResult").textContent = "Server unreachable.";
   }
-});
+};
 
-/* ---------------- SAMPLE AUTO FILL ---------------- */
-qs("#btnSamples").addEventListener("click", () => {
+/* ---------------- SAMPLE AUTO-FILL ---------------- */
+qs("#btnSamples").onclick = () => {
   qs("#N").value = 90;
   qs("#P").value = 42;
   qs("#K").value = 43;
@@ -164,7 +163,7 @@ qs("#btnSamples").addEventListener("click", () => {
   qs("#f_moisture").value = 35;
   qs("#f_temperature").value = 30;
   qs("#f_humidity").value = 60;
-});
+};
 
 /* ---------------- INIT ---------------- */
 loadMeta();
